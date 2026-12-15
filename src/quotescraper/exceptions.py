@@ -3,7 +3,7 @@ class AppError(Exception):  # Base exception
 
 
 class FetchError(AppError):
-    """timeout, connection, non-2xx, HTML not UTF-8"""
+    """the browser could not load the page or the quotes never appeared"""
 
 
 class ParseError(AppError):
