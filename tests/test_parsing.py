@@ -4,6 +4,8 @@ import pytest
 
 import quotescraper.exceptions as ex
 from fakes import (
+    OFFLINE_QUOTE1,
+    OFFLINE_QUOTE10,
     OFFLINE_RENDERED,
     OFFLINE_RENDERED_NOAUTHOR,
     OFFLINE_RENDERED_NOTAGS,
@@ -23,17 +25,8 @@ def test_valid_quotes() -> None:
     quote_first = quotes[0]
     quote_last = quotes[-1]
 
-    assert quote_first == Quote(
-        text="“The world as we have created it is a process of our thinking."
-        " It cannot be changed without changing our thinking.”",
-        author="Albert Einstein",
-        tags=("change", "deep-thoughts", "thinking", "world"),
-    )
-    assert quote_last == Quote(
-        text="“A day without sunshine is like, you know, night.”",
-        author="Steve Martin",
-        tags=("humor", "obvious", "simile"),
-    )
+    assert quote_first == OFFLINE_QUOTE1
+    assert quote_last == OFFLINE_QUOTE10
     assert len(quotes) == 10
 
 

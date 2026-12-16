@@ -8,3 +8,7 @@ class FetchError(AppError):
 
 class ParseError(AppError):
     """the HTML isn't shaped the way we expect"""
+
+
+class StorageError(AppError):
+    """the database is causing a problem (read/write)"""
