@@ -1,12 +1,15 @@
 import argparse
+import contextlib
 import io
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 import quotescraper.exceptions as ex
 from quotescraper import browser
 from quotescraper.data import Quote
 from quotescraper.parsing import parse_quotes
+from quotescraper.storage import DEFAULT_DB, connect, save_quotes
 
 FetchRendered = Callable[[str], str]
 DEFAULT_URL = "http://quotes.toscrape.com/js/"
@@ -58,17 +61,27 @@ def main(argv: list[str] | None = None, fetch_rendered: FetchRendered | None = N
 
     parser = argparse.ArgumentParser(
         prog="quotescraper",
-        description=("Displays famous quotes"),
+        description=("Displays and saves famous quotes"),
     )
 
-    parser.parse_args(argv)  # eventually: args = ...
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=DEFAULT_DB,
+        metavar="PATH",
+        help="SQLite database file (default: %(default)s)",
+    )
+
+    args = parser.parse_args(argv)
 
     if fetch_rendered is None:
         fetch_rendered = browser.fetch_rendered
     try:
-        parsed = parse_quotes(fetch_rendered(DEFAULT_URL))
-
-        print(build_quote_table(parsed))
+        html = fetch_rendered(DEFAULT_URL)
+        quotes = parse_quotes(html)
+        with contextlib.closing(connect(args.db)) as cnn:
+            save_quotes(cnn, quotes)
+        print(build_quote_table(quotes))
     except ex.AppError as e:
         print(f"quotescraper: {e}", file=sys.stderr)
         return 1

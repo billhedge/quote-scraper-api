@@ -1,15 +1,19 @@
+import contextlib
+import pathlib
+
 import pytest
 
 from fakes import OFFLINE_RENDERED, OFFLINE_UNRENDERED, FakeFetch, RaisingFetch
 from quotescraper.data import Quote
 from quotescraper.exceptions import FetchError
 from quotescraper.main import DEFAULT_URL, build_quote_table, main
+from quotescraper.storage import connect, load_quotes
 
 
-def test_good_main(capsys: pytest.CaptureFixture[str]) -> None:
+def test_good_main(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
     content = OFFLINE_RENDERED.read_text(encoding="utf-8")
     fake = FakeFetch(content)
-    assert main([], fetch_rendered=fake) == 0
+    assert main(["--db", str(tmp_path) + "/test.sqlite"], fetch_rendered=fake) == 0
     out, err = capsys.readouterr()
     lines = out.splitlines()
     assert lines[0] == "Tags                                          Author             Text"
@@ -53,9 +57,9 @@ def test_build_quote_table() -> None:
     )
 
 
-def test_fetch_error(capsys: pytest.CaptureFixture[str]) -> None:
+def test_fetch_error(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
     fake = RaisingFetch(FetchError("boom"))
-    assert main([], fetch_rendered=fake) == 1
+    assert main(["--db", str(tmp_path) + "/test.sqlite"], fetch_rendered=fake) == 1
 
     out, err = capsys.readouterr()
 
@@ -63,10 +67,33 @@ def test_fetch_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert err == "quotescraper: boom\n"
 
 
-def test_unrendered_page(capsys: pytest.CaptureFixture[str]) -> None:
+def test_unrendered_page(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
     content = OFFLINE_UNRENDERED.read_text(encoding="utf-8")
     fake = FakeFetch(content)
-    assert main([], fetch_rendered=fake) == 1
+    assert main(["--db", str(tmp_path) + "/test.sqlite"], fetch_rendered=fake) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith("quotescraper: ")
+
+
+def test_run_quote_count(tmp_path: pathlib.Path) -> None:
+    content = OFFLINE_RENDERED.read_text(encoding="utf-8")
+    fake = FakeFetch(content)
+    # first run
+    assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 0
+    with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
+        assert len(load_quotes(cnn)) == 10
+    # second run
+    assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 0
+    with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
+        assert len(load_quotes(cnn)) == 10
+
+
+def test_invalid_db(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
+    content = OFFLINE_RENDERED.read_text(encoding="utf-8")
+    fake = FakeFetch(content)
+
+    assert main(["--db", str(tmp_path / "missing" / "test.sqlite")], fetch_rendered=fake) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert err.startswith("quotescraper: ")

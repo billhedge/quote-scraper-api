@@ -1,11 +1,37 @@
 from pathlib import Path
 
+from quotescraper.data import Quote
+
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 OFFLINE_RENDERED = FIXTURES_DIR / "js-page1-rendered.html"
 OFFLINE_UNRENDERED = FIXTURES_DIR / "js-page1-raw.html"
 OFFLINE_RENDERED_NOAUTHOR = FIXTURES_DIR / "js-page1-rendered-missing-author.html"
 OFFLINE_RENDERED_NOTAGS = FIXTURES_DIR / "js-page1-rendered-missing-tags.html"
 OFFLINE_RENDERED_NOTEXT = FIXTURES_DIR / "js-page1-rendered-missing-text.html"
+
+OFFLINE_QUOTE1 = Quote(
+    text="“The world as we have created it is a process of our thinking."
+    " It cannot be changed without changing our thinking.”",
+    author="Albert Einstein",
+    tags=("change", "deep-thoughts", "thinking", "world"),
+)
+OFFLINE_QUOTE3 = Quote(
+    text="“There are only two ways to live your life. One is as though nothing"
+    " is a miracle. The other is as though everything is a miracle.”",
+    author="Albert Einstein",
+    tags=("inspirational", "life", "live", "miracle", "miracles"),
+)
+OFFLINE_QUOTE3_NOTAGS = Quote(
+    text="“There are only two ways to live your life. One is as though nothing"
+    " is a miracle. The other is as though everything is a miracle.”",
+    author="Albert Einstein",
+    tags=(),
+)
+OFFLINE_QUOTE10 = Quote(
+    text="“A day without sunshine is like, you know, night.”",
+    author="Steve Martin",
+    tags=("humor", "obvious", "simile"),
+)
 
 
 class FakeFetch:
