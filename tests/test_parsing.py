@@ -10,10 +10,12 @@ from fakes import (
     OFFLINE_RENDERED_NOAUTHOR,
     OFFLINE_RENDERED_NOTAGS,
     OFFLINE_RENDERED_NOTEXT,
+    OFFLINE_RENDERED_PAGE2,
+    OFFLINE_RENDERED_PAGE10,
     OFFLINE_UNRENDERED,
 )
 from quotescraper.data import Quote
-from quotescraper.parsing import parse_quotes
+from quotescraper.parsing import next_page_url, parse_quotes
 
 
 def _read(path: Path) -> str:
@@ -68,3 +70,30 @@ def test_no_tags() -> None:
         author="Steve Martin",
         tags=("humor", "obvious", "simile"),
     )
+
+
+@pytest.mark.parametrize(
+    "html, current_url, expected",
+    [
+        pytest.param(
+            _read(OFFLINE_RENDERED),
+            "http://quotes.toscrape.com/js/",
+            "http://quotes.toscrape.com/js/page/2/",
+            id="page-1",
+        ),
+        pytest.param(
+            _read(OFFLINE_RENDERED_PAGE2),
+            "http://quotes.toscrape.com/js/page/2/",
+            "http://quotes.toscrape.com/js/page/3/",
+            id="page-2",
+        ),
+        pytest.param(
+            _read(OFFLINE_RENDERED_PAGE10),
+            "http://quotes.toscrape.com/js/page/10/",
+            None,
+            id="last-page",
+        ),
+    ],
+)
+def test_next_page_url(html: str, current_url: str, expected: str | None) -> None:
+    assert next_page_url(html, current_url) == expected

@@ -3,7 +3,15 @@ import pathlib
 
 import pytest
 
-from fakes import OFFLINE_RENDERED, OFFLINE_UNRENDERED, FakeFetch, RaisingFetch
+from fakes import (
+    OFFLINE_RENDERED,
+    OFFLINE_RENDERED_PAGE2,
+    OFFLINE_RENDERED_PAGE10,
+    OFFLINE_UNRENDERED,
+    FailOnUnknown,
+    PageFetch,
+    RaisingFetch,
+)
 from quotescraper.data import Quote
 from quotescraper.exceptions import FetchError
 from quotescraper.main import DEFAULT_URL, build_quote_table, main
@@ -11,20 +19,22 @@ from quotescraper.storage import connect, load_quotes
 
 
 def test_good_main(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
-    content = OFFLINE_RENDERED.read_text(encoding="utf-8")
-    fake = FakeFetch(content)
+    content = OFFLINE_RENDERED_PAGE10.read_text(encoding="utf-8")  # only want to test one page
+    fake = PageFetch({DEFAULT_URL: content})
     assert main(["--db", str(tmp_path) + "/test.sqlite"], fetch_rendered=fake) == 0
     out, err = capsys.readouterr()
     lines = out.splitlines()
-    assert lines[0] == "Tags                                          Author             Text"
+    assert lines[0] == (
+        "Tags                                                            Author              Text"
+    )
     assert lines[1] == (
-        "--------------------------------------------  -----------------  "
-        "-----------------------------------------------------------------"
-        "------------------------------------------------------------------"
+        "--------------------------------------------------------------  ------------------  "
+        "------------------------------------------------------------------------------------"
+        "----------------------------------------------------------------"
     )
     assert lines[11] == (
-        "humor, obvious, simile                        Steve Martin       "
-        "“A day without sunshine is like, you know, night.”"
+        "books, mind                                                     George R.R. Martin  “... a"
+        " mind needs books as a sword needs a whetstone, if it is to keep its edge.”"
     )
     assert len(lines) == 12
 
@@ -69,7 +79,7 @@ def test_fetch_error(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path)
 
 def test_unrendered_page(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
     content = OFFLINE_UNRENDERED.read_text(encoding="utf-8")
-    fake = FakeFetch(content)
+    fake = PageFetch({"http://quotes.toscrape.com/js/": content})
     assert main(["--db", str(tmp_path) + "/test.sqlite"], fetch_rendered=fake) == 1
     out, err = capsys.readouterr()
     assert out == ""
@@ -77,23 +87,72 @@ def test_unrendered_page(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.P
 
 
 def test_run_quote_count(tmp_path: pathlib.Path) -> None:
-    content = OFFLINE_RENDERED.read_text(encoding="utf-8")
-    fake = FakeFetch(content)
+    fake = PageFetch(
+        {
+            DEFAULT_URL: OFFLINE_RENDERED.read_text(encoding="utf-8"),
+            DEFAULT_URL + "page/2/": OFFLINE_RENDERED_PAGE2.read_text(encoding="utf-8"),
+            DEFAULT_URL + "page/3/": OFFLINE_RENDERED_PAGE10.read_text(encoding="utf-8"),
+        }
+    )
     # first run
     assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 0
     with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
-        assert len(load_quotes(cnn)) == 10
+        assert len(load_quotes(cnn)) == 30
     # second run
     assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 0
     with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
-        assert len(load_quotes(cnn)) == 10
+        assert len(load_quotes(cnn)) == 30
+    assert fake.calls == [
+        DEFAULT_URL,
+        DEFAULT_URL + "page/2/",
+        DEFAULT_URL + "page/3/",
+        DEFAULT_URL,
+        DEFAULT_URL + "page/2/",
+        DEFAULT_URL + "page/3/",
+    ]
 
 
 def test_invalid_db(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
     content = OFFLINE_RENDERED.read_text(encoding="utf-8")
-    fake = FakeFetch(content)
+    fake = PageFetch({DEFAULT_URL: content})
 
     assert main(["--db", str(tmp_path / "missing" / "test.sqlite")], fetch_rendered=fake) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert err.startswith("quotescraper: ")
+
+
+def test_invalid_next(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
+    content = OFFLINE_RENDERED.read_text(encoding="utf-8")
+    fake = PageFetch(
+        {
+            DEFAULT_URL: content,
+            DEFAULT_URL + "page/2/": content,  # page 2 returns page 1 again
+        }
+    )
+    assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == (f"quotescraper: Invalid scraping loop (repeat of {DEFAULT_URL + 'page/2/'}).\n")
+    with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
+        assert len(load_quotes(cnn)) == 10  # only page 1 saved
+
+
+def test_missing_next_page(capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path) -> None:
+    fake = FailOnUnknown(
+        {
+            DEFAULT_URL: OFFLINE_RENDERED.read_text(encoding="utf-8"),
+            DEFAULT_URL + "page/2/": OFFLINE_RENDERED_PAGE2.read_text(encoding="utf-8"),
+        }
+    )
+    assert main(["--db", str(tmp_path / "test.sqlite")], fetch_rendered=fake) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ("quotescraper: http://quotes.toscrape.com/js/page/3/ not in pages.\n")
+    with contextlib.closing(connect(tmp_path / "test.sqlite")) as cnn:
+        assert len(load_quotes(cnn)) == 20  # 2 pages of quotes saved
+    assert fake.calls == [
+        DEFAULT_URL,
+        DEFAULT_URL + "page/2/",
+        DEFAULT_URL + "page/3/",  # page 3 fails
+    ]
